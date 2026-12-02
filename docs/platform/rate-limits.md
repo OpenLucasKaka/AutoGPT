@@ -258,6 +258,7 @@ Every call to [API v2](integrating/api-guide.md) shares one limit, on top of the
 | Without one, reading the API's own docs and OpenAPI schema | 60 requests a minute  | IP address  |
 
 - Each minute starts on the clock minute. Responses carry their place in the window in `X-RateLimit-*` headers, and a `429` adds `Retry-After`; a refusal of a credential that keeps failing carries `Retry-After` alone.
+- A request whose credential can't be checked at the moment, for example while the database is unavailable, isn't counted toward the limits in this table and gets no `X-RateLimit-*` headers. The endpoint answers it with its own error.
 - A request that presents a credential is also counted before the credential is checked, per credential at each IP address, so repeated failures are refused without the cost of checking them.
 - **Self-hosting:** the per-IP counts read `X-Forwarded-For`, not the connection address. Set `TRUSTED_PROXY_COUNT` on the backend to the number of entries your own proxies add; see [Client IP Addresses](client-ip.md#limits-on-the-external-api).
 

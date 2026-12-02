@@ -291,6 +291,34 @@ async def test_an_address_failing_across_many_heads_is_refused_unhashed(
     verify.assert_not_awaited()
 
 
+async def test_a_credential_the_auth_backend_cannot_check_is_not_charged_as_anonymous(
+    mocker: pytest_mock.MockFixture, counters: _Counters
+) -> None:
+    """The database is down: the route answers with the outage, and a valid key
+    is neither refused at the anonymous 5 a minute nor uses up its address's."""
+    verify = mocker.patch(
+        "backend.api.external.v2.global_rate_limit.resolve_request_auth",
+        new=mock.AsyncMock(side_effect=ConnectionError("database is gone")),
+    )
+    starts: list[dict] = []
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            starts.append(message)
+
+    for _ in range(10):
+        scope = _scope() | {"headers": [(b"x-api-key", b"agpt_validkey")]}
+        await GlobalRateLimitMiddleware(app)(scope, _receive, send)
+
+    assert verify.await_count == 10
+    assert [start["status"] for start in starts] == [200] * 10
+    assert all(b"x-ratelimit-limit" not in dict(s["headers"]) for s in starts)
+    assert counters.total("v2:global:anon") == 0
+
+
 async def test_a_token_shaped_api_key_header_is_counted_as_a_key(
     mocker: pytest_mock.MockFixture, counters: _Counters
 ) -> None:

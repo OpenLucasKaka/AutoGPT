@@ -107,8 +107,11 @@ class GlobalRateLimitMiddleware:
         except Exception as exc:
             # Fail open on anything the auth backend throws that is not a
             # rejection; the route's own dependency will answer 401 or 500.
+            # The caller is unknown, not anonymous: charging the per-IP bucket
+            # would refuse a valid key at 5 a minute and use up the address's.
             logger.warning(f"Rate-limit auth resolution failed: {exc}")
-            auth = None
+            await self.app(scope, receive, send)
+            return
 
         try:
             if auth:
